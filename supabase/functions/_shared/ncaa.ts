@@ -52,9 +52,9 @@ export function normalizeSchoolName(name: string | null | undefined): string {
   return (name ?? "").toString().trim().replace(/\s+/g, " ").replace(/\bState\b/g, "St.");
 }
 
-/** Looser key for matching AP poll names, which omit qualifiers like "(CA)" and add "(47)" vote counts. */
-export function apMatchKey(name: string | null | undefined): string {
-  return normalizeSchoolName((name ?? "").toString().replace(/\s*\(.*?\)\s*/g, " "));
+/** An AP poll school without its first-place votes: "Florida (47)" -> "Florida", "Miami (FL)" unchanged. */
+export function stripPollVotes(school: string): string {
+  return school.replace(/\s*\(\d+\)\s*$/, "").trim();
 }
 
 function toNumberOrNull(value: unknown): number | null {

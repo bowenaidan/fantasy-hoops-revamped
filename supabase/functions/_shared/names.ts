@@ -36,3 +36,17 @@ export function nameVariants(ncaaName: string): string[] {
   for (const [spelling, target] of ALIASES) if (target === key) variants.add(spelling);
   return [...variants].filter(Boolean);
 }
+
+/**
+ * The name in `candidates` that `name` refers to, or null. Tries an exact match (after aliases
+ * and St./State spelling), then ignores a "(NY)"-style qualifier on the candidate, but only when
+ * that leaves a single team: "St. John's" finds "St. John's (NY)", while a bare "Miami" never
+ * matches "Miami (OH)" (the alias table sends it to "Miami (FL)").
+ */
+export function resolveTeamName(name: string, candidates: string[]): string | null {
+  const key = teamKey(name);
+  const exact = candidates.find((c) => teamKey(c) === key);
+  if (exact) return exact;
+  const loose = candidates.filter((c) => teamKey(c).replace(/\s*\([^)]*\)\s*$/, "") === key);
+  return loose.length === 1 ? loose[0] : null;
+}

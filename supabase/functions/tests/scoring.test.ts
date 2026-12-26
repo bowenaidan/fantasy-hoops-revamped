@@ -1,7 +1,8 @@
 // deno test supabase/functions/tests/
 import { assertEquals } from "jsr:@std/assert@1";
 import { addDays, dateRange, gameDay, isIsoDate } from "../_shared/dates.ts";
-import { apMatchKey, normalizeGame, normalizeSchoolName, parseApPoll } from "../_shared/ncaa.ts";
+import { normalizeGame, normalizeSchoolName, parseApPoll, stripPollVotes } from "../_shared/ncaa.ts";
+import { resolveTeamName } from "../_shared/names.ts";
 import { calculateGamePoints, isGameFinal, scoreGame, type Tier, unknownConferences } from "../_shared/scoring.ts";
 
 const tiers = new Map<string, Tier>([
@@ -133,9 +134,35 @@ Deno.test("unknownConferences flags conferences missing a tier", () => {
 Deno.test("name normalization matches scoreboard and AP poll spellings", () => {
   assertEquals(normalizeSchoolName("Michigan State"), "Michigan St.");
   assertEquals(normalizeSchoolName(" Iowa  State "), "Iowa St.");
-  assertEquals(apMatchKey("Florida (47)"), apMatchKey("Florida"));
-  assertEquals(apMatchKey("Saint Mary's (CA)"), apMatchKey("Saint Mary's"));
-  assertEquals(apMatchKey("Michigan State"), apMatchKey("Michigan St."));
+});
+
+Deno.test("AP poll names resolve to exactly one league team", () => {
+  const teams = [
+    "Florida",
+    "Michigan St.",
+    "St. John's (NY)",
+    "Miami (FL)",
+    "Miami (OH)",
+    "Southern California",
+    "USC Upstate",
+    "Saint Mary's (CA)",
+    "Iowa St.",
+  ];
+  const resolve = (school: string) => resolveTeamName(stripPollVotes(school), teams);
+  assertEquals(stripPollVotes("Florida (47)"), "Florida");
+  assertEquals(stripPollVotes("Miami (FL)"), "Miami (FL)");
+  assertEquals(resolve("Florida (47)"), "Florida");
+  assertEquals(resolve("Michigan State"), "Michigan St.");
+  assertEquals(resolve("St. John's"), "St. John's (NY)");
+  // Qualifiers must not be thrown away: the two Miamis are different schools.
+  assertEquals(resolve("Miami (FL)"), "Miami (FL)");
+  assertEquals(resolve("Miami (OH)"), "Miami (OH)");
+  assertEquals(resolve("Miami"), "Miami (FL)");
+  assertEquals(resolve("Southern Cal"), "Southern California");
+  assertEquals(resolve("USC"), "Southern California");
+  assertEquals(resolve("Saint Mary's"), "Saint Mary's (CA)");
+  assertEquals(resolve("Iowa State (2)"), "Iowa St.");
+  assertEquals(resolve("Wichita State"), null);
 });
 
 Deno.test("parseApPoll handles ties and drops junk rows", () => {

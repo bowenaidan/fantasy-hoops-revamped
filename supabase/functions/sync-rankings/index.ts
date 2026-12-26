@@ -4,7 +4,8 @@
 // Scoring itself uses the rank shown on the scoreboard at game time; this is for display.
 
 import { isServiceRoleRequest, json, serviceClient } from "../_shared/http.ts";
-import { apMatchKey, DEFAULT_NCAA_API_BASE, fetchApPoll } from "../_shared/ncaa.ts";
+import { DEFAULT_NCAA_API_BASE, fetchApPoll, stripPollVotes } from "../_shared/ncaa.ts";
+import { resolveTeamName } from "../_shared/names.ts";
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json(405, { error: "Use POST." });
@@ -16,25 +17,27 @@ Deno.serve(async (req) => {
       // Don't clear every rank because the upstream page was empty.
       return json(502, { error: "AP poll returned no rankings; nothing changed." });
     }
-    const rankByKey = new Map(poll.map((e) => [apMatchKey(e.school), e.rank]));
-
     const db = serviceClient();
     const { data: teams, error } = await db.from("teams").select("name");
     if (error) throw error;
+    const teamNames = teams.map((t) => t.name as string);
 
-    const ranks = teams
-      .map((t) => ({ team_name: t.name as string, ap_rank: rankByKey.get(apMatchKey(t.name)) ?? null }))
-      .filter((r) => r.ap_rank !== null);
+    const ranks: Array<{ team_name: string; ap_rank: number }> = [];
+    const unmatched: string[] = [];
+    for (const entry of poll) {
+      const team = resolveTeamName(stripPollVotes(entry.school), teamNames);
+      if (team) ranks.push({ team_name: team, ap_rank: entry.rank });
+      else unmatched.push(entry.school);
+    }
 
     const { data: changed, error: rpcErr } = await db.rpc("apply_ap_rankings", { p_ranks: ranks });
     if (rpcErr) throw rpcErr;
 
-    const matched = new Set(ranks.map((r) => apMatchKey(r.team_name)));
     return json(200, {
       rankedTeamsInLeague: ranks.length,
       teamsChanged: changed,
       // Poll teams that didn't match any league team, to catch naming mismatches.
-      unmatchedPollTeams: poll.filter((e) => !matched.has(apMatchKey(e.school))).map((e) => e.school),
+      unmatchedPollTeams: unmatched,
     });
   } catch (err) {
     console.error("sync-rankings:", err);
