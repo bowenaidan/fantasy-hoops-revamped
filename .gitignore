@@ -27,3 +27,7 @@ pnpm-debug.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# league workbook and generated import: full names, and this repo is public
+*.xlsx
+import.sql
